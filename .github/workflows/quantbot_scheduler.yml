@@ -1,0 +1,96 @@
+name: QuantBot Scheduler (dispatch private quantbot-quadrature)
+
+on:
+  schedule:
+    # ETF US 1D: 08:30, 12:00 y 15:30 COT (13:30, 17:00 y 20:30 UTC) L-V
+    - cron: "30 13 * * 1-5"
+    - cron: "0 17 * * 1-5"
+    - cron: "30 20 * * 1-5"
+    # Trii MCP: cada 30 min de 08:00 a 16:30 COT + cierre 17:05 COT L-V
+    - cron: "*/30 13-21 * * 1-5"
+    - cron: "5 22 * * 1-5"
+    # Heartbeat mensual: evita que GitHub desactive los crons por 60 días sin actividad
+    - cron: "0 12 1 * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Workflow a disparar (etf, trii o both)"
+        required: false
+        default: "both"
+        type: choice
+        options:
+          - both
+          - etf
+          - trii
+
+concurrency:
+  group: quantbot-scheduler
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: github.event.schedule != '0 12 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validar token
+        env:
+          TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta el secret QUANTBOT_DISPATCH_TOKEN (PAT fine-grained con Actions: Read and write en lduquef/quantbot-quadrature)."
+            exit 1
+          fi
+
+      - name: Disparar inferencia ETF
+        if: >-
+          (github.event_name == 'workflow_dispatch' && (inputs.target == 'etf' || inputs.target == 'both')) ||
+          github.event.schedule == '30 13 * * 1-5' ||
+          github.event.schedule == '0 17 * * 1-5' ||
+          github.event.schedule == '30 20 * * 1-5'
+        env:
+          TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/lduquef/quantbot-quadrature/actions/workflows/etf-1d-daily.yml/dispatches \
+            -d '{"ref":"main"}'
+          echo "ETF dispatch OK"
+
+      - name: Disparar sync Trii
+        if: >-
+          (github.event_name == 'workflow_dispatch' && (inputs.target == 'trii' || inputs.target == 'both')) ||
+          github.event.schedule == '*/30 13-21 * * 1-5' ||
+          github.event.schedule == '5 22 * * 1-5'
+        env:
+          TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/lduquef/quantbot-quadrature/actions/workflows/trii-portfolio.yml/dispatches \
+            -d '{"ref":"main"}'
+          echo "Trii dispatch OK"
+
+  heartbeat:
+    if: github.event.schedule == '0 12 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Commit de actividad mensual
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +%Y-%m-%dT%H:%M:%SZ > heartbeat.txt
+          git add heartbeat.txt
+          git commit -m "chore: heartbeat $(date -u +%Y-%m-%d)" || exit 0
+          git push
