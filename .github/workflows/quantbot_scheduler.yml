@@ -2,13 +2,12 @@ name: QuantBot Scheduler (dispatch private quantbot-quadrature)
 
 on:
   schedule:
-    # ETF US 1D: 08:30, 12:00 y 15:30 COT (13:30, 17:00 y 20:30 UTC) L-V
+    # 4 corridas diarias L-V (08:30, 10:30, 12:00 y 15:30 COT = 13:30, 15:30, 17:00 y 20:30 UTC).
+    # Cada corrida dispara ETF + Trii en el mismo slot.
     - cron: "30 13 * * 1-5"
+    - cron: "30 15 * * 1-5"
     - cron: "0 17 * * 1-5"
     - cron: "30 20 * * 1-5"
-    # Trii MCP: cada 30 min de 08:00 a 16:30 COT + cierre 17:05 COT L-V
-    - cron: "*/30 13-21 * * 1-5"
-    - cron: "5 22 * * 1-5"
     # Heartbeat mensual: evita que GitHub desactive los crons por 60 días sin actividad
     - cron: "0 12 1 * *"
   workflow_dispatch:
@@ -44,10 +43,8 @@ jobs:
 
       - name: Disparar inferencia ETF
         if: >-
-          (github.event_name == 'workflow_dispatch' && (inputs.target == 'etf' || inputs.target == 'both')) ||
-          github.event.schedule == '30 13 * * 1-5' ||
-          github.event.schedule == '0 17 * * 1-5' ||
-          github.event.schedule == '30 20 * * 1-5'
+          github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_dispatch' && (inputs.target == 'etf' || inputs.target == 'both'))
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
         run: |
@@ -62,9 +59,8 @@ jobs:
 
       - name: Disparar sync Trii
         if: >-
-          (github.event_name == 'workflow_dispatch' && (inputs.target == 'trii' || inputs.target == 'both')) ||
-          github.event.schedule == '*/30 13-21 * * 1-5' ||
-          github.event.schedule == '5 22 * * 1-5'
+          github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_dispatch' && (inputs.target == 'trii' || inputs.target == 'both'))
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
         run: |
