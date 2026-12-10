@@ -2,12 +2,13 @@ name: QuantBot Scheduler (dispatch private quantbot-quadrature)
 
 on:
   schedule:
-    # 4 corridas diarias L-V (08:30, 10:30, 12:00 y 15:30 COT = 13:30, 15:30, 17:00 y 20:30 UTC).
-    # Cada corrida dispara ETF + Trii en el mismo slot.
+    # 4 corridas ETF L-V (08:30, 10:30, 12:00 y 15:30 COT = 13:30, 15:30, 17:00 y 20:30 UTC).
+    # Trii además corre cada hora a los :45 para alimentar la curva intradía (24 puntos/día).
     - cron: "30 13 * * 1-5"
     - cron: "30 15 * * 1-5"
     - cron: "0 17 * * 1-5"
     - cron: "30 20 * * 1-5"
+    - cron: "45 * * * 1-5"
     # Heartbeat mensual: evita que GitHub desactive los crons por 60 días sin actividad
     - cron: "0 12 1 * *"
   workflow_dispatch:
@@ -44,7 +45,7 @@ jobs:
 
       - name: Disparar inferencia ETF
         if: >-
-          github.event_name == 'schedule' ||
+          (github.event_name == 'schedule' && github.event.schedule != '45 * * * 1-5') ||
           (github.event_name == 'workflow_dispatch' && (inputs.target == 'etf' || inputs.target == 'both'))
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
