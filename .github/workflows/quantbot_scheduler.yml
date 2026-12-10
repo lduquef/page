@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Validar token
+        id: token
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
         run: |
@@ -48,7 +49,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
         run: |
-          curl -fsS -X POST \
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
@@ -59,12 +60,13 @@ jobs:
 
       - name: Disparar sync Trii
         if: >-
-          github.event_name == 'schedule' ||
-          (github.event_name == 'workflow_dispatch' && (inputs.target == 'trii' || inputs.target == 'both'))
+          always() && steps.token.outcome == 'success' &&
+          (github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_dispatch' && (inputs.target == 'trii' || inputs.target == 'both')))
         env:
           TOKEN: ${{ secrets.QUANTBOT_DISPATCH_TOKEN }}
         run: |
-          curl -fsS -X POST \
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
