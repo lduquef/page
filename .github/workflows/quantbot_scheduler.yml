@@ -1,14 +1,10 @@
 name: QuantBot Scheduler (dispatch private quantbot-quadrature)
 
 on:
+  # Los slots ETF (13:30/15:30/17:00/20:30 UTC) y Trii (:45 cada hora UTC L-V)
+  # los dispara quantbot_chain.yml con workflow_dispatch, porque GitHub
+  # `schedule` es best-effort y puede descartar corridas durante horas.
   schedule:
-    # 4 corridas ETF L-V (08:30, 10:30, 12:00 y 15:30 COT = 13:30, 15:30, 17:00 y 20:30 UTC).
-    # Trii además corre cada hora a los :45 para alimentar la curva intradía (24 puntos/día).
-    - cron: "30 13 * * 1-5"
-    - cron: "30 15 * * 1-5"
-    - cron: "0 17 * * 1-5"
-    - cron: "30 20 * * 1-5"
-    - cron: "45 * * * 1-5"
     # Heartbeat mensual: evita que GitHub desactive los crons por 60 días sin actividad
     - cron: "0 12 1 * *"
   workflow_dispatch:

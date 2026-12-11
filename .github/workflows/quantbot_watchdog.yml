@@ -1,0 +1,32 @@
+name: QuantBot Chain Watchdog
+
+# Respaldo de la cadena: si no hay ninguna corrida viva de quantbot_chain.yml,
+# la reactiva. También es schedule (best-effort), pero es una segunda capa.
+
+on:
+  schedule:
+    - cron: "10 0 * * *"
+    - cron: "10 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  revive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reactivar cadena si no hay ninguna viva
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          alive=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/quantbot_chain.yml/runs?per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          echo "corridas no completadas de la cadena: $alive"
+          if [ "$alive" -gt 0 ]; then
+            echo "Cadena viva; no se hace nada."
+            exit 0
+          fi
+          gh workflow run quantbot_chain.yml -R "$GITHUB_REPOSITORY" --ref main -f run_now=false
