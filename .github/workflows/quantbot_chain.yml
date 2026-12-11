@@ -105,8 +105,17 @@ jobs:
           PY
 
       - name: Auto-dispatch sucesor
-        if: always()
+        # No usar `always()`: si esta corrida se cancela porque otra la reemplaza
+        # (cancel-in-progress), no debe lanzar un sucesor que cancele a la nueva.
+        if: success() || failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run quantbot_chain.yml -R "$GITHUB_REPOSITORY" --ref main -f run_now=false
+          for i in 1 2 3 4 5; do
+            if gh workflow run quantbot_chain.yml -R "$GITHUB_REPOSITORY" --ref main -f run_now=false; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::No se pudo despachar el sucesor de la cadena"
+          exit 1
